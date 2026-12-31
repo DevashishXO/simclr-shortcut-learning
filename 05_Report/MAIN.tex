@@ -1,0 +1,188 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage{cite,amsmath,amssymb,graphicx,url}
+\graphicspath{{figures/}}
+\newcommand{\pct}{\%}
+% Keep IEEE type and margins while limiting vertical stretch at column breaks.
+\linespread{1.085}
+\makeatletter
+\renewcommand{\section}{\@startsection{section}{1}{\z@}{2.4ex plus .2ex}{1ex}{\normalfont\normalsize\centering\scshape}}
+\renewcommand{\subsection}{\@startsection{subsection}{2}{\z@}{2ex plus .2ex}{.85ex}{\normalfont\normalsize\itshape}}
+\makeatother
+\begin{document}
+\raggedbottom
+\title{\fontsize{21}{24}\selectfont When Contrastive Encoders Take the Shortcut:\\Diagnosing Color Bias in SimCLR on Colored MNIST}
+\author{\IEEEauthorblockN{Devashish Nagpal (SM26MTECH14001)}
+\IEEEauthorblockA{Indian Institute of Technology Hyderabad}}
+\maketitle
+\begin{abstract}\setlength{\baselineskip}{11.6pt}
+A digit classifier can score almost perfectly on familiar colors while failing on the same handwriting in a different color. This study investigates whether the temperature of the SimCLR contrastive loss changes this behavior. An audit of the supplied Colored MNIST archive revealed two obstacles. Each digit maps to exactly one foreground color, and the validation and test sets contain the same handwriting. I recover stroke intensities, render each stroke in all ten colors and evaluate frozen ResNet-18 encoders with two complementary probe designs. Across three seeds, raising temperature from 0.05 to 1.0 reduced digit decoding accuracy by 33.45 percentage points when positive views preserved color. With independent color randomization, digit decoding increased by 1.26 points. At temperature 0.2, a classifier fitted on the original associations recognized 1.60\% of conflicting recolorings after color-preserving pretraining and 94.50\% after randomized pretraining. Temperature sensitivity therefore depended on which visual cues the positive views shared. The conclusions apply to three-epoch runs on a perfectly confounded benchmark.
+\end{abstract}
+\vspace{4pt}
+\begin{IEEEkeywords}
+contrastive learning, shortcut learning, SimCLR, linear probing, spurious correlations
+\end{IEEEkeywords}
+
+\section{Introduction}
+Consider a handwritten 3. In the training set, every 3 is purple and every 7 is red. A classifier can learn to recognize the two curved strokes of a 3, the purple foreground, or both. Accuracy on more purple threes cannot distinguish these possibilities. Recoloring the very same 3 red makes the two cues disagree (Fig.~\ref{fig:three}).
+
+\begin{figure}[!b]
+\centering
+\includegraphics[width=\linewidth]{red_three.pdf}
+\caption{One held-out 3 (index 4758, seed 42, $\tau=0.2$). Red is the training color of 7. Changing only the foreground to red flips the prediction from 3 to 7 for the color-preserving encoder. Both digit probes learned from the original color associations.}
+\label{fig:three}
+\end{figure}
+
+Self-supervision makes the origin of such a shortcut especially interesting. In SimCLR, the encoder sees two augmented views of an image and learns to match them among other images in the batch~\cite{chen2020}. A shared color can help eliminate many possible matches even though the encoder never sees a digit label. Temperature controls how sharply the objective weights differences in similarity. The question is whether the model retains more linearly accessible digit information when distinguishing similar negatives matters more.
+
+This project asks \emph{how changing contrastive temperature affects digit and color information, and whether the answer changes when the two views receive independently sampled colors}. I use one set of classifiers to measure which features are accessible and another to test how predictions change after recoloring. The distinction matters because a classifier trained on correlated examples can ignore digit information that another classifier can recover.
+
+The study makes three practical contributions. First, a pixel-level reconstruction supplies missing palette labels and exposes overlap between two nominal splits. Second, I use the reconstruction to separate digit and palette supervision while preserving the original handwriting. Third, I quantify the temperature trend under two view policies, including run-to-run variability and a direct count of predictions that follow a substituted color.
+
+\section{Background and related work}
+\subsection{What makes a contrastive task informative?}
+Chen et al.~\cite{chen2020} showed that augmentation composition and a nonlinear projection head strongly influence SimCLR representations. These choices affect what can be shared across a positive pair. A spatial transformation can preserve the entire color signal. Reassigning foreground colors independently breaks this agreement while retaining the stroke pattern.
+
+Wang and Liu~\cite{wang2021} analyze how temperature changes the emphasis on hard negatives. Robinson et al.~\cite{robinson2021} provide the closest empirical precedent. Their Trifeature experiments show a trade-off among color, shape and texture as instance discrimination becomes harder. Xue et al.~\cite{xue2023} examine how simplicity bias can suppress useful features and how augmentations can mitigate that effect. These studies motivate the hypothesis that a low temperature could favor distinctions within a color group. The measurements assess this expectation through linear readouts and prediction changes. They do not identify the internal optimization mechanism.
+
+\subsection{Shortcut learning and the choice of evaluation}
+Geirhos et al.~\cite{geirhos2020} describe how predictive rules can succeed on familiar examples and fail under a distribution shift. Colored MNIST offers a controlled way to create such a shift. The construction in Arjovsky et al.~\cite{arjovsky2019} uses a binary task with different correlations across environments. The archive used here contains ten digit classes and deterministic palette assignments. I therefore established its properties empirically before selecting the evaluation protocol.
+
+\section{Data and experimental design}
+\subsection{An audit that changed the experiment}
+The supplied archive\footnote{Project dataset, \texttt{colored\_mnist\_data.pt}. \url{https://drive.google.com/drive/folders/1jH9NVWgvYq6dLWRjKNml1SYsfL5vCNxf}} contains 60,000 training, 10,000 validation and 10,000 test entries. Each entry has a $3\times32\times32$ floating-point image and an integer digit label. The colored images have black backgrounds. The test channels are identical. Only the image and digit label are supplied.
+
+I mapped stored intensities $x$ to $v=(x+1)/2$. For each image I measured the maximum in each RGB channel. The training maxima occupied three separated bands, zero, approximately $0.400$--$0.498$, and $0.808$--$1.000$. Splitting the sorted peaks at gaps larger than 0.1 and representing each band by its upper endpoint gave channel levels $0$, $127/255$ and $1$. The distinct channel triples produced ten palette entries without a specified class count. The rule used pixels alone. In the model experiments it was fitted on the training partition after reserving development data.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{palette_pairs.pdf}
+\caption{Each column follows one handwritten digit. The original validation image and its grayscale test counterpart share the same stroke. The bottom row assigns a different palette color to that stroke, creating a synthetic conflict. C0/C2 and C3/C8 differ only in brightness.}
+\label{fig:palette}
+\end{figure}
+
+For each colored image, let $p$ be its estimated full-intensity RGB vector. At pixel $u$ I computed the stroke intensity
+\begin{equation}
+a(u)=\frac{1}{255}\operatorname{round}\left(255
+\frac{\max_c v_c(u)}{\max_c p_c}\right).
+\end{equation}
+The reconstructed image $a(u)p$ differed from the rescaled colored input by at most $1.5\times10^{-8}$ per channel. A new palette vector $q$ therefore produces a controlled rendering $a(u)q$ that retains the spatial intensity pattern. Figure~\ref{fig:palette} shows examples. Normalizing all palette vectors to equal peak intensity merges two pairs, leaving eight distinct directions. The ten-way palette task includes brightness.
+
+After extracting the colors, I cross-tabulated them with digit labels. All 70,000 colored entries followed the same one-to-one mapping. The proposed digit and color targets on the original images were consequently permutations of each other. Two probes trained on those targets could both solve their tasks using only color. There were also zero naturally conflicting examples.
+
+\subsection{Split integrity}
+Hashing raw RGB arrays found no exact duplicate across splits. Hashing recovered 8-bit stroke arrays gave a different answer. All 10,000 validation strokes matched the test strokes in the same order with identical digit labels. An independent comparison of continuous max-channel maps divided by each image's peak gave a maximum absolute difference of $1.2\times10^{-7}$. The comparison found no exact recovered stroke shared between training and either held-out split. Binary silhouettes alone yielded six shared masks between training and validation, but all corresponding pairs differed in at least 120 intensity pixels.
+
+I treated validation and test as paired color and gray conditions on one held-out population. A stratified split of the supplied training data reserved 6,000 strokes for development, leaving 54,000 for encoder fitting. From those partitions I selected 2,000 fitting and 1,000 development strokes for probes and evaluation, respectively. A further stratified sample of 2,000 paired held-out strokes supplied the final results. Split seed 2026 fixed the indices across every condition. All renderings of a stroke stayed in the same partition.
+
+\section{Methods}
+\subsection{Encoder and contrastive objective}
+I trained a ResNet-18~\cite{he2016} from scratch. A stride-one $3\times3$ convolution and omission of the initial max pooling retained spatial detail at $32\times32$. A projection head mapped the 512-dimensional pooled feature through a 512-unit hidden layer, batch normalization and ReLU to 128 dimensions. I froze the encoder and used its 512-dimensional features for every evaluation.
+
+For $B=128$ source images I generated two views each. With normalized projections $z_i$ and $z_j$ from the same source, the normalized temperature-scaled cross-entropy loss is
+\begin{equation}
+\ell_{i,j}=-\log\frac{\exp(z_i^\top z_j/\tau)}
+{\sum_{k\ne i}^{2B}\exp(z_i^\top z_k/\tau)} .
+\end{equation}
+The loss averages over all $2B$ anchors. Each anchor had one positive and 254 negatives. If two negatives have similarities differing by 0.1, their relative denominator weight is $\exp(0.1/\tau)$, approximately 7.39 at $\tau=0.05$ and 1.11 at $\tau=1$. This example explains the potential importance of visually similar negatives. It also explains why raw training losses at different temperatures are difficult to compare.
+
+\subsection{Controlling the positive pair}
+Both policies sampled independent affine transformations per view. Rotation ranged from $-12^\circ$ to $12^\circ$, the inverse sampling scale ranged from 0.85 to 1.15, and translations reached approximately three pixels per axis. I sampled the stroke map bilinearly with zero padding.
+\begin{itemize}
+\item \textbf{Preserved.} Both views used the original foreground vector. Color was a reliable matching cue.
+\item \textbf{Randomized.} Each view independently drew a uniform palette entry with probability 0.8 or a neutral gray vector $(0.5,0.5,0.5)$ with probability 0.2. This encourages invariance while keeping the stroke visible.
+\end{itemize}
+Paired conditions shared geometric draws. The randomized policy combines recoloring and occasional gray views, so the experiment estimates their joint effect.
+
+\subsection{Training schedule and references}
+I crossed the two policies with $\tau\in\{0.05,0.2,1.0\}$ and seeds 42, 137 and 271. Each of the 18 runs used three epochs of 421 full batches. AdamW used weight decay $10^{-4}$ and a linear learning-rate increase to $5\times10^{-4}$ over epoch one, followed by cosine decay for two epochs. Mixed precision enabled training on a 6~GiB RTX 3050 laptop GPU. A timing trial favored 128 over 256 source images per batch (437 versus 475 estimated seconds per epoch).
+
+The initial seed-42 study used an epoch-one pilot. The first run had originally been scheduled for 20 epochs. I retained its completed warmup checkpoint and excluded a partial second epoch. The pilot ended at peak learning rate, and several digit probes performed below the random reference on development data. I extended every SimCLR condition equally from its saved model, optimizer and loss-scaler state. Seeds 137 and 271 were added after seed 42 had been evaluated on the held-out sample. They used the fixed protocol and the same evaluation indices, with no further parameter search.
+
+For context, I evaluated a randomly initialized encoder and a supervised ResNet-18 trained for one epoch on original digit labels with color-preserving views. Both references used seed 42. The shorter supervised run tests whether the aligned task can be solved quickly using a shortcut. It provides no compute-matched comparison of learning algorithms.
+
+\subsection{Three frozen-feature probes}
+For each encoder I fitted three separate linear classifiers. The first two saw all ten renderings of every fitting stroke, giving 20,000 examples. One predicted the digit and the other predicted the assigned palette entry. Within each digit, every palette entry was equally frequent. The corresponding metrics are \emph{digit decoding} and \emph{palette decoding}. Linear readout measures accessibility under this particular training budget.
+
+The third probe learned digits from only the 2,000 originally colored fitting examples. This is the \emph{aligned probe}. Its weights stayed fixed across all versions of each evaluation image. Every probe used training-feature standardization, zero-initialized linear weights and ten epochs of AdamW with learning rate 0.003, batch size 512 and weight decay $10^{-4}$. The same fitted heads scored development and held-out data.
+
+Let $h_i(c)$ be the aligned probe's prediction for stroke $i$ rendered in color $c$, and let $c_i$ be its original color. I evaluated original and conflicting colors on $N=2{,}000$ held-out strokes using
+\begin{align}
+A_{\rm orig}&=\frac{1}{N}\sum_i \mathbf{1}[h_i(c_i)=y_i],\\
+A_{\rm conf}&=\frac{1}{9N}\sum_i\sum_{c\ne c_i}\mathbf{1}[h_i(c)=y_i].
+\end{align}
+For the \emph{cue-match rate}, I replaced $y_i$ in the second expression by the digit associated with color $c$ in training. A cue match is necessarily an error on a conflicting image. This separates errors that follow the new color from other mistakes. I also evaluated the supplied gray version of each stroke. Development gray views used a fixed neutral gain of 0.5.
+
+\input{heldout_table}
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{temperature.pdf}
+\caption{Accuracy across 2,000 held-out strokes. Top row, separate digit and palette probes trained and tested with every stroke in all ten colors. Bottom row, a digit probe trained on original colors and tested on nine conflicting colors or grayscale. Thin lines trace individual seeds and markers show three-seed means. Temperature settings are equally spaced for readability.}
+\label{fig:sweep}
+\end{figure}
+
+\section{Results}
+\subsection{Temperature sensitivity depends on the views}
+Table~\ref{tab:heldout} reports means and sample standard deviations over seeds. I computed endpoint changes within seed before averaging. Figures and tables use percentages, while differences use percentage points (pp).
+
+With color preserved, digit accuracy decreased at both temperature steps, from 90.31\% to 80.72\% to 56.86\%. Each seed showed the same ordering. The change from 0.05 to 1.0 averaged $-33.45$ pp (SD 0.57). Palette accuracy remained between 99.87\% and 99.91\%. The data therefore show less accessible digit information at high temperature, with little room to measure a further increase in palette accuracy.
+
+With randomized colors, digit accuracy ranged from 95.18\% to 96.44\%. The endpoint change was $+1.26$ pp (SD 0.42). The difference between the two policies' endpoint changes was 34.71 pp (SD 0.83). As Fig.~\ref{fig:sweep} shows, the temperature ordering for palette decoding under randomization was nonmonotonic. Accuracy fell from 73.21\% to 24.67\% and then rose to 31.10\%. A single monotonic trade-off would fail to describe these observations.
+
+\subsection{A correct prediction can hide reliance on color}
+At $\tau=0.2$, preserving color produced 99.82\% original accuracy but only 1.60\% conflict accuracy. On 96.92\% of conflicts, the prediction matched the digit associated with the substituted color. This identifies a specific error pattern beyond a generic sensitivity to unfamiliar inputs. With randomized views, the same evaluation gave 94.70\% original accuracy, 94.50\% conflict accuracy and 0.64\% cue matches. The paired gain in conflict accuracy was 92.90 pp (SD 0.43).
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=.82\textwidth]{confusion_tau02.pdf}
+\caption{Aligned digit probe at $\tau=0.2$ on 18,000 synthetic conflicts. Each row gives the distribution of predictions for one true digit, averaged over three seeds. The diagonal shows correct predictions. With preserved color, errors spread across the other nine digits. With randomized color, correct predictions dominate every row.}
+\label{fig:confusion}
+\end{figure*}
+
+Figure~\ref{fig:confusion} illustrates why the preserved model can fall below the 10\% accuracy of uniform guessing. A classifier that perfectly follows the substituted color must be wrong on every conflict. At $\tau=1.0$, the observed cue-match rate reached 99.53\%. On gray strokes the preserved models achieved 12.50--24.12\%, compared with 92.60--94.50\% after randomization. Grayscale also changes intensity and removes saturation, so the nine-color intervention is the more direct test of cue following.
+
+\subsection{What the reference models reveal}
+The random encoder allowed 99.77\% palette and 87.32\% digit decoding. On conflicting colors its aligned readout achieved only 16.86\%. A high palette score is thus attainable even before learning. At the highest temperature, the preserved encoder fell 30.46 pp below the random reference on digit decoding. At the lowest temperature, it exceeded the reference by 2.99 pp. The one-epoch supervised encoder also produced near-perfect original predictions, yet its aligned probe followed the substituted color on 99.97\% of conflicts.
+
+
+
+\begin{figure}[!b]
+\centering
+\includegraphics[width=\linewidth]{tsne_tau02.pdf}
+\caption{Frozen features at $\tau=0.2$ (seed 42). Each row shows the same t-SNE map twice, labeled by digit (left) or palette ID (right). Each of 200 strokes appears in ten colors. Groups are easier to distinguish by palette in the top row and by digit in the bottom row. Points overlap and axes differ between rows.}
+\label{fig:tsne}
+\end{figure}
+\section{Discussion}
+\subsection{Decoding a feature and using it}
+The clearest distinction occurs after randomized pretraining at $\tau=0.05$. The palette probe still identifies 73.21\% of colors, far above the 10\% uniform baseline. Yet the aligned digit classifier follows the substituted color in only 1.07\% of conflicts. Conversely, the low-temperature preserved encoder supports 90.31\% digit decoding, while its aligned classifier gets just 11.08\% of conflicting examples right. The probe's training distribution changes which accessible cues it can profitably use.
+
+\newpage
+The exploratory visualization in Fig.~\ref{fig:tsne} uses t-SNE~\cite{tsne2008} with perplexity 30 on normalized features of 20 strokes per digit, rendered in all ten colors. 
+
+The preserved map shows several separated palette groups. In the randomized map, recolorings often overlap and digit groups are more apparent. Two-dimensional projections can distort distances. The paired prediction measurements underpin the quantitative conclusions.
+
+\subsection{Why temperature may matter}
+When color is stable, a crude color match can reject many negatives. It cannot distinguish two handwriting instances that share a color. A smaller temperature gives relatively more weight to high-similarity negatives, which may encourage distinctions within those groups. This interpretation is consistent with earlier work on feature suppression~\cite{robinson2021,xue2023}. The experiment did not measure the semantic composition of individual gradient contributions, so the proposed mechanism remains a hypothesis.
+
+\subsection{Limitations and lessons}
+The three training seeds quantify variation conditional on one split. Repeated renderings share the same handwriting, and the two additional seeds reuse the original held-out sample. In particular, the 18,000 conflicts represent 2,000 source strokes. For the original seed, a paired bootstrap with 3,000 resamples of whole strokes gave a 95\% percentile interval of $[-34.57,-31.53]$ pp for the preserved digit endpoint change. This interval describes sampling variability for that seed. The SD across seeds measures training variability.
+
+The three-epoch schedule captures early learning. A longer run could change the relative accessibility of the features. Brightness contributes to palette identity, and the digit and palette tasks differ in difficulty. Perfect confounding and synthetic conflicts further limit extrapolation to naturally occurring correlations. Finally, a linear probe can miss nonlinear information.
+
+\subsection{What the audit changed}
+The most consequential change to the project came from examining how the dataset was built. Detecting the shared test instances prevented model selection on paired handwriting. Recovering stroke intensities then turned that same pairing into a controlled test. Together, these changes exposed a failure that ordinary accuracy on the colored split would have hidden.
+
+\section{Conclusion}
+The effect of temperature on digit decoding depended on whether the two views shared a color. Raising $\tau$ from 0.05 to 1.0 reduced digit accuracy by 33.45 percentage points with preserved colors. With independently randomized colors, digit accuracy stayed above 95\% and increased by 1.26 points. Palette accuracy in that setting fell and then rose. These results give no single temperature ordering for the two features across both policies.
+
+For a classifier trained on the original colors, even the lowest temperature left a substantial problem. The preserved encoder supported 90.31\% digit decoding, yet the aligned classifier recognized only 11.08\% of recolored digits. On this benchmark, changing the positive views was more effective than lowering the temperature for reducing that failure. The practical lesson is to evaluate both what a representation makes accessible and which cue a fitted classifier follows when the cues disagree.
+
+A useful next test would vary the strength of the training correlation while keeping the paired evaluation fixed. This would test whether the same pattern persists when some digits already appear in conflicting colors during training.
+
+\newpage
+\renewcommand{\IEEEbibitemsep}{5pt}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+\end{document}
+

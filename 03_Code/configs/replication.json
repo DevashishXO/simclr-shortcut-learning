@@ -1,0 +1,7 @@
+{
+  "original_seed": 42,
+  "additional_seeds": [137, 271],
+  "epochs": 3,
+  "temperatures": [0.05, 0.2, 1.0],
+  "strategies": ["preserve", "invariant"]
+}

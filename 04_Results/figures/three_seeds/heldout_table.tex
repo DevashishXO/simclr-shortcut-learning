@@ -1,0 +1,19 @@
+\begin{table*}[t]
+\centering\small
+\caption{Held-out accuracy and cue matches (\%). SimCLR entries give mean and sample SD over three training seeds. Random and one-epoch supervised references use seed 42. Digit and palette probes use decorrelated data. The aligned digit probe is scored on original colors, conflicting colors and grayscale. Cue match measures how often its prediction follows the substituted color on conflicts.}
+\label{tab:heldout}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llrrrrrr}\hline
+View policy & $\tau$ & Digit & Palette & Aligned & Conflict & Gray & Cue match \\ \hline
+Preserved & 0.05 & $90.3\pm 0.7$ & $99.9\pm 0.0$ & $99.7\pm 0.2$ & $11.1\pm 4.7$ & $24.1\pm 1.3$ & $80.8\pm 8.4$ \\
+Preserved & 0.2 & $80.7\pm 0.8$ & $99.9\pm 0.0$ & $99.8\pm 0.1$ & $1.6\pm 0.4$ & $23.4\pm 2.7$ & $96.9\pm 0.7$ \\
+Preserved & 1.0 & $56.9\pm 0.9$ & $99.9\pm 0.0$ & $99.7\pm 0.1$ & $0.1\pm 0.0$ & $12.5\pm 3.3$ & $99.5\pm 0.2$ \\
+\hline
+Randomized & 0.05 & $95.2\pm 0.3$ & $73.2\pm 3.0$ & $94.3\pm 0.3$ & $92.4\pm 0.4$ & $92.6\pm 0.4$ & $1.1\pm 0.1$ \\
+Randomized & 0.2 & $96.2\pm 0.1$ & $24.7\pm 1.2$ & $94.7\pm 0.3$ & $94.5\pm 0.2$ & $94.5\pm 0.4$ & $0.6\pm 0.0$ \\
+Randomized & 1.0 & $96.4\pm 0.2$ & $31.1\pm 3.9$ & $94.3\pm 0.6$ & $94.3\pm 0.4$ & $94.4\pm 0.5$ & $0.7\pm 0.0$ \\
+\hline
+Random & -- & 87.32 & 99.77 & 99.20 & 16.86 & 39.85 & 69.17 \\
+Supervised & -- & 35.00 & 99.99 & 99.95 & 0.01 & 9.80 & 99.97 \\
+\hline\end{tabular}
+\end{table*}

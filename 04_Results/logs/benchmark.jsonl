@@ -1,0 +1,2 @@
+{"batch": 128, "seconds_per_step": 1.0382629050000105, "seconds_per_epoch": 437.1086830050044, "peak_allocated_mib": 820.5009765625, "peak_reserved_mib": 976.0, "free_mib": 4141.0, "available_ram_gib": 0.43581390380859375, "last_loss": 3.5297231674194336}
+{"batch": 256, "seconds_per_step": 2.2639041150001504, "seconds_per_epoch": 475.4198641500316, "peak_allocated_mib": 1403.5634765625, "peak_reserved_mib": 1612.0, "free_mib": 3505.0, "available_ram_gib": 1.2013130187988281, "last_loss": 3.726107358932495}

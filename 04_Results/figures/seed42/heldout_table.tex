@@ -1,0 +1,19 @@
+\begin{table*}[t]
+\centering\small
+\caption{Held-out accuracy and cue matches (\%). All results use seed 42. Random and one-epoch supervised references use seed 42. Digit and palette probes use decorrelated data. The aligned digit probe is scored on original colors, conflicting colors and grayscale. Cue match measures how often its prediction follows the substituted color on conflicts.}
+\label{tab:heldout}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llrrrrrr}\hline
+View policy & $\tau$ & Digit & Palette & Aligned & Conflict & Gray & Cue match \\ \hline
+Preserved & 0.05 & 89.67 & 99.89 & 99.90 & 5.87 & 23.15 & 89.84 \\
+Preserved & 0.2 & 81.21 & 99.92 & 99.85 & 1.58 & 20.35 & 97.59 \\
+Preserved & 1.0 & 56.61 & 99.89 & 99.75 & 0.06 & 11.60 & 99.62 \\
+\hline
+Randomized & 0.05 & 95.54 & 72.32 & 94.30 & 92.72 & 93.00 & 1.05 \\
+Randomized & 0.2 & 96.34 & 24.72 & 95.00 & 94.73 & 94.95 & 0.60 \\
+Randomized & 1.0 & 96.32 & 28.21 & 94.30 & 94.26 & 94.40 & 0.66 \\
+\hline
+Random & -- & 87.32 & 99.77 & 99.20 & 16.86 & 39.85 & 69.17 \\
+Supervised & -- & 35.00 & 99.99 & 99.95 & 0.01 & 9.80 & 99.97 \\
+\hline\end{tabular}
+\end{table*}

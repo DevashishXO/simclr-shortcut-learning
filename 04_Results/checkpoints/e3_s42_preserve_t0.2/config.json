@@ -1,0 +1,27 @@
+{
+  "split_seed": 2026,
+  "seed": 42,
+  "dev_size": 6000,
+  "probe_size": 2000,
+  "batch": 128,
+  "epochs": 3,
+  "lr": 0.0005,
+  "weight_decay": 0.0001,
+  "temperatures": [
+    0.05,
+    0.2,
+    1.0
+  ],
+  "strategies": [
+    "preserve",
+    "invariant"
+  ],
+  "probe_epochs": 10,
+  "probe_lr": 0.003,
+  "probe_batch": 512,
+  "dev_eval_size": 1000,
+  "final_eval_size": 2000,
+  "queue_minutes": null,
+  "strategy": "preserve",
+  "tau": 0.2
+}
